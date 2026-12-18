@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<script>
+			let update = () => {};
+
+			function connectElgatoStreamDeckSocket(inPort, inPropertyInspectorUUID, inRegisterEvent, inInfo, inActionInfo) {
+				const websocket = new WebSocket("ws://127.0.0.1:" + inPort);
+				inActionInfo = JSON.parse(inActionInfo);
+				websocket.onopen = () => {
+					websocket.send(JSON.stringify({ event: inRegisterEvent, uuid: inPropertyInspectorUUID }));
+				};
+
+				const down = document.getElementById("down");
+				const up = document.getElementById("up");
+				const status = document.getElementById("status");
+				const interval = document.getElementById("interval");
+				const settings = inActionInfo.payload.settings;
+				down.value = settings.down ?? "";
+				up.value = settings.up ?? "";
+				status.value = settings.status ?? "";
+				interval.value = settings.interval > 0 ? settings.interval : 1;
+
+				update = () => {
+					websocket.send(
+						JSON.stringify({
+							event: "setSettings",
+							context: inActionInfo.context,
+							payload: {
+								down: down.value,
+								up: up.value,
+								status: status.value,
+								interval: Number(interval.value) || 1,
+							},
+						}),
+					);
+				};
+			}
+		</script>
+		<link rel="stylesheet" href="sdpi.css" />
+	</head>
+	<body>
+		<div class="sdpi-item">
+			<div class="sdpi-item-label">Key down</div>
+			<input id="down" oninput="update()" class="sdpi-item-value" />
+		</div>
+		<div class="sdpi-item">
+			<div class="sdpi-item-label">Key up</div>
+			<input id="up" oninput="update()" class="sdpi-item-value" />
+		</div>
+		<div class="sdpi-item">
+			<div class="sdpi-item-label">Title</div>
+			<input
+				id="status"
+				oninput="update()"
+				class="sdpi-item-value"
+				placeholder="date +%H:%M"
+			/>
+		</div>
+		<div class="sdpi-item">
+			<div class="sdpi-item-label">Refresh (s)</div>
+			<input id="interval" type="number" min="1" max="3600" oninput="update()" class="sdpi-item-value" />
+		</div>
+		<p>Commands run with <code>sh -c</code>. The first line of the title command is the key text. It refreshes on its own.</p>
+	</body>
+</html>

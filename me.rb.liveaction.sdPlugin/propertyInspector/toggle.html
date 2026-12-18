@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<script>
+			let update = () => {};
+
+			function connectElgatoStreamDeckSocket(inPort, inPropertyInspectorUUID, inRegisterEvent, inInfo, inActionInfo) {
+				const websocket = new WebSocket("ws://127.0.0.1:" + inPort);
+				inActionInfo = JSON.parse(inActionInfo);
+				websocket.onopen = () => {
+					websocket.send(JSON.stringify({ event: inRegisterEvent, uuid: inPropertyInspectorUUID }));
+				};
+
+				const command0 = document.getElementById("command0");
+				const command1 = document.getElementById("command1");
+				const status = document.getElementById("status");
+				const stateCommand = document.getElementById("stateCommand");
+				const interval = document.getElementById("interval");
+				const settings = inActionInfo.payload.settings;
+				let state = settings.state ?? 0;
+				command0.value = settings.command0 ?? "";
+				command1.value = settings.command1 ?? "";
+				status.value = settings.status ?? "";
+				stateCommand.value = settings.stateCommand ?? "";
+				interval.value = settings.interval > 0 ? settings.interval : 1;
+
+				websocket.onmessage = (event) => {
+					const data = JSON.parse(event.data);
+					if (data.event === "didReceiveSettings" && data.payload && data.payload.settings) {
+						state = data.payload.settings.state ?? state;
+					}
+				};
+
+				update = () => {
+					websocket.send(
+						JSON.stringify({
+							event: "setSettings",
+							context: inActionInfo.context,
+							payload: {
+								command0: command0.value,
+								command1: command1.value,
+								status: status.value,
+								stateCommand: stateCommand.value,
+								interval: Number(interval.value) || 1,
+								state,
+							},
+						}),
+					);
+				};
+			}
+		</script>
+		<link rel="stylesheet" href="sdpi.css" />
+	</head>
+	<body>
+		<div class="sdpi-item">
+			<div class="sdpi-item-label">State 0</div>
+			<input id="command0" oninput="update()" class="sdpi-item-value" />
+		</div>
+		<div class="sdpi-item">
+			<div class="sdpi-item-label">State 1</div>
+			<input id="command1" oninput="update()" class="sdpi-item-value" />
+		</div>
+		<div class="sdpi-item">
+			<div class="sdpi-item-label">Title</div>
+			<input
+				id="status"
+				oninput="update()"
+				class="sdpi-item-value"
+				placeholder="command that prints the key text"
+			/>
+		</div>
+		<div class="sdpi-item">
+			<div class="sdpi-item-label">State check</div>
+			<input
+				id="stateCommand"
+				oninput="update()"
+				class="sdpi-item-value"
+				placeholder="prints 0 or 1; leave empty to remember the last press"
+			/>
+		</div>
+		<div class="sdpi-item">
+			<div class="sdpi-item-label">Refresh (s)</div>
+			<input id="interval" type="number" min="1" max="3600" oninput="update()" class="sdpi-item-value" />
+		</div>
+		<p>
+			A press runs the other state's command. The title is the first line of the title command. If state check is set, its
+			output (<code>0</code> or <code>1</code>) picks the visible state, including when the value changes outside this key.
+		</p>
+	</body>
+</html>

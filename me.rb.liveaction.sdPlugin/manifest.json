@@ -1,0 +1,36 @@
+{
+	"Name": "Live Action",
+	"Description": "Run a command or toggle two commands, and keep the key title in sync with another command",
+	"Author": "rb",
+	"Version": "0.1.0",
+	"CodePaths": {
+		"x86_64-unknown-linux-gnu": "bin/live-action"
+	},
+	"CodePathLin": "bin/live-action",
+	"Icon": "icons/plugin",
+	"Category": "Live Action",
+	"CategoryIcon": "icons/plugin",
+	"OS": [{ "Platform": "linux" }],
+	"Actions": [
+		{
+			"Icon": "icons/run",
+			"Name": "Run Command",
+			"States": [{ "Image": "icons/run" }],
+			"Controllers": ["Keypad"],
+			"SupportedInMultiActions": true,
+			"Tooltip": "Run a shell command and show another command's output as the title",
+			"UUID": "me.rb.liveaction.run",
+			"PropertyInspectorPath": "propertyInspector/run.html"
+		},
+		{
+			"Icon": "icons/toggle1",
+			"Name": "Toggle",
+			"States": [{ "Image": "icons/toggle0" }, { "Image": "icons/toggle1" }],
+			"Controllers": ["Keypad"],
+			"SupportedInMultiActions": true,
+			"Tooltip": "Switch between two shell commands and show a live title",
+			"UUID": "me.rb.liveaction.toggle",
+			"PropertyInspectorPath": "propertyInspector/toggle.html"
+		}
+	]
+}
