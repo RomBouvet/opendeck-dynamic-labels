@@ -91,26 +91,41 @@ impl Action for ToggleAction {
 	}
 
 	async fn key_up(&self, instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
-		let current = current_state(instance, settings).await;
-		let next = 1 - current;
-		let command = if next == 0 { &settings.command0 } else { &settings.command1 };
+		poll::invalidate(&instance.instance_id);
+		let same_command = {
+			let left = settings.command0.trim();
+			let right = settings.command1.trim();
+			!left.is_empty() && left == right
+		};
+		let (command, next) = if same_command {
+			(settings.command0.clone(), None)
+		} else {
+			let current = current_state(instance, settings).await;
+			let next = 1 - current;
+			let command = if next == 0 { settings.command0.clone() } else { settings.command1.clone() };
+			(command, Some(next))
+		};
 		if command.trim().is_empty() {
-			log::warn!("toggle state {next} has no command");
+			log::warn!("toggle state has no command");
 			instance.show_alert().await?;
 			return Ok(());
 		}
-		if let Err(err) = shell::run(command).await {
-			log::warn!("toggle command failed: {err}");
-			instance.show_alert().await?;
-			return Ok(());
+		match shell::run(&command).await {
+			Ok(line) => show_command_text(instance, &line).await,
+			Err(err) => {
+				log::warn!("toggle command failed: {err}");
+				instance.show_alert().await?;
+				return Ok(());
+			}
 		}
 		if settings.state_command.trim().is_empty() {
-			let mut updated = settings.clone();
-			updated.state = next;
-			instance.set_settings(&updated).await?;
-			poll::apply_state(instance, next).await;
+			if let Some(next) = next {
+				let mut updated = settings.clone();
+				updated.state = next;
+				instance.set_settings(&updated).await?;
+				poll::apply_state(instance, next).await;
+			}
 		}
-		poll::refresh_now(&instance.instance_id).await;
 		Ok(())
 	}
 }
@@ -136,13 +151,21 @@ async fn press(instance: &Instance, command: &str) -> OpenActionResult<()> {
 	if command.trim().is_empty() {
 		return Ok(());
 	}
-	if let Err(err) = shell::run(command).await {
-		log::warn!("command failed: {err}");
-		instance.show_alert().await?;
-		return Ok(());
+	poll::invalidate(&instance.instance_id);
+	match shell::run(command).await {
+		Ok(line) => show_command_text(instance, &line).await,
+		Err(err) => {
+			log::warn!("command failed: {err}");
+			instance.show_alert().await?;
+		}
 	}
-	poll::refresh_now(&instance.instance_id).await;
 	Ok(())
+}
+
+async fn show_command_text(instance: &Instance, line: &str) {
+	if !line.is_empty() {
+		poll::apply_title(instance, line).await;
+	}
 }
 
 #[tokio::main]

@@ -34,10 +34,11 @@ pub fn parse_state(text: &str) -> Option<u16> {
 	}
 }
 
-pub async fn run(command: &str) -> Result<(), String> {
+/// Runs a command. On success, returns the first line of stdout, or an empty string when it printed nothing.
+pub async fn run(command: &str) -> Result<String, String> {
 	let output = exec(command).await?;
 	if output.status.success() {
-		Ok(())
+		Ok(first_line(&String::from_utf8_lossy(&output.stdout)))
 	} else {
 		Err(failure_detail(&output))
 	}

@@ -8,7 +8,7 @@
 	},
 	"CodePathLin": "bin/live-action",
 	"Icon": "icons/plugin",
-	"Category": "Live Action",
+	"Category": "Custom",
 	"CategoryIcon": "icons/plugin",
 	"OS": [{ "Platform": "linux" }],
 	"Actions": [

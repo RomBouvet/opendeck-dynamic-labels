@@ -9,14 +9,13 @@ use crate::shell::{self, TextResult};
 
 struct Watch {
 	signature: String,
-	status: String,
-	state_command: String,
 	abort: AbortHandle,
 }
 
 static WATCHES: LazyLock<Mutex<HashMap<String, Watch>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static TITLES: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static STATES: LazyLock<Mutex<HashMap<String, u16>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static GENERATION: LazyLock<Mutex<HashMap<String, u64>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 	mutex.lock().unwrap_or_else(|err| err.into_inner())
@@ -43,17 +42,16 @@ pub fn sync(instance: &Instance, status: &str, state_command: &str, interval: u6
 		return;
 	}
 
-	let status_owned = status.to_owned();
-	let state_owned = state_command.to_owned();
-	let status_task = status_owned.clone();
-	let state_task = state_owned.clone();
+	let status_task = status.to_owned();
+	let state_task = state_command.to_owned();
 	let task_id = id.clone();
 	let handle = tokio::spawn(async move {
 		if !immediate {
 			tokio::time::sleep(Duration::from_millis(400)).await;
 		}
 		loop {
-			if !refresh(&task_id, &status_task, &state_task).await {
+			let generation = generation(&task_id);
+			if !refresh(&task_id, &status_task, &state_task, generation).await {
 				break;
 			}
 			tokio::time::sleep(Duration::from_secs(interval)).await;
@@ -63,8 +61,6 @@ pub fn sync(instance: &Instance, status: &str, state_command: &str, interval: u6
 		id,
 		Watch {
 			signature,
-			status: status_owned,
-			state_command: state_owned,
 			abort: handle.abort_handle(),
 		},
 	);
@@ -76,44 +72,63 @@ pub fn stop(id: &str) {
 	}
 	lock(&TITLES).remove(id);
 	lock(&STATES).remove(id);
+	lock(&GENERATION).remove(id);
+}
+
+/// Drop a refresh that started before this press, so it cannot write the old title afterwards.
+pub fn invalidate(id: &str) {
+	let mut generations = lock(&GENERATION);
+	let next = generations.get(id).copied().unwrap_or(0) + 1;
+	generations.insert(id.to_owned(), next);
+}
+
+fn generation(id: &str) -> u64 {
+	lock(&GENERATION).get(id).copied().unwrap_or(0)
 }
 
 pub fn cached_state(id: &str) -> Option<u16> {
 	lock(&STATES).get(id).copied()
 }
 
-pub async fn refresh_now(id: &str) {
-	let (status, state_command) = {
-		let watches = lock(&WATCHES);
-		let Some(watch) = watches.get(id) else {
-			return;
-		};
-		(watch.status.clone(), watch.state_command.clone())
-	};
-	refresh(id, &status, &state_command).await;
-}
-
-async fn refresh(id: &str, status: &str, state_command: &str) -> bool {
+async fn refresh(id: &str, status: &str, state_command: &str, generation: u64) -> bool {
 	let Some(instance) = get_instance(id.to_owned()).await else {
 		return false;
 	};
+	apply_refresh(&instance, status, state_command, generation).await;
+	true
+}
+
+async fn apply_refresh(instance: &Instance, status: &str, state_command: &str, seen: u64) {
+	let id = instance.instance_id.clone();
+	if seen != generation(&id) {
+		return;
+	}
 	match shell::run_text(status).await {
 		TextResult::Skipped => {}
-		TextResult::Line(line) => apply_title(&instance, &line).await,
+		TextResult::Line(line) => {
+			if seen == generation(&id) {
+				apply_title(instance, &line).await;
+			}
+		}
 		TextResult::Failed(err) => {
 			log::warn!("title command failed: {err}");
-			apply_title(&instance, "!").await;
+			if seen == generation(&id) {
+				apply_title(instance, "!").await;
+			}
 		}
+	}
+	if seen != generation(&id) {
+		return;
 	}
 	match shell::run_text(state_command).await {
 		TextResult::Skipped => {}
 		TextResult::Line(line) => match shell::parse_state(&line) {
-			Some(state) => apply_state(&instance, state).await,
+			Some(state) if seen == generation(&id) => apply_state(instance, state).await,
+			Some(_) => {}
 			None => log::warn!("state command printed {line:?}, expected 0 or 1"),
 		},
 		TextResult::Failed(err) => log::warn!("state command failed: {err}"),
 	}
-	true
 }
 
 pub async fn apply_title(instance: &Instance, text: &str) {

@@ -66,7 +66,7 @@
 				id="status"
 				oninput="update()"
 				class="sdpi-item-value"
-				placeholder="command that prints the key text"
+				placeholder="refresh script, separate from the press"
 			/>
 		</div>
 		<div class="sdpi-item">
@@ -83,8 +83,8 @@
 			<input id="interval" type="number" min="1" max="3600" oninput="update()" class="sdpi-item-value" />
 		</div>
 		<p>
-			A press runs the other state's command. The title is the first line of the title command. If state check is set, its
-			output (<code>0</code> or <code>1</code>) picks the visible state, including when the value changes outside this key.
+			A press runs one command. Its first line becomes the key text immediately. Title is a second script, used only by the
+			refresh. State check is optional and also runs on that refresh, not on the press.
 		</p>
 	</body>
 </html>
